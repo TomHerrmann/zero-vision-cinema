@@ -135,7 +135,11 @@ export const getPastZvcEvents = async () => {
   return docs;
 };
 
-/** Upcoming Astoria Horror Club events (free), for the AHC page. */
+/**
+ * Upcoming events for the AHC page's Upcoming Events section: Astoria Horror
+ * Club nights plus the neighborhood types (Rewind Wednesdays, Fridays at
+ * Medusa, Brewscares, Bingo, Horror Brunch), all in one date-sorted list.
+ */
 export const getUpcomingAhcEvents = async () => {
   const { docs } = await payload.find({
     collection: 'events',
@@ -144,7 +148,7 @@ export const getUpcomingAhcEvents = async () => {
         equals: 'published',
       },
       eventType: {
-        equals: 'ahc',
+        in: ['ahc', ...COMMUNITY_EVENT_TYPES],
       },
       datetime: {
         greater_than: nowMinus30Minutes(),
@@ -167,31 +171,6 @@ export const getUpcomingBookClubEvents = async () => {
       },
       eventType: {
         equals: 'bookclub',
-      },
-      datetime: {
-        greater_than: nowMinus30Minutes(),
-      },
-    },
-    sort: ['datetime'],
-    depth: 1,
-  });
-
-  return docs;
-};
-
-/**
- * Upcoming community nights (Rewind Wednesdays, Fridays at Medusa, Brewscares,
- * Bingo, Horror Brunch), for the AHC page.
- */
-export const getUpcomingCommunityEvents = async () => {
-  const { docs } = await payload.find({
-    collection: 'events',
-    where: {
-      _status: {
-        equals: 'published',
-      },
-      eventType: {
-        in: [...COMMUNITY_EVENT_TYPES],
       },
       datetime: {
         greater_than: nowMinus30Minutes(),
