@@ -1,7 +1,6 @@
 import payloadConfig from '@/payload.config';
 import { getPayload } from 'payload';
 import {
-  COMMUNITY_EVENT_TYPES,
   EVENT_PAGE_TYPES,
 } from '@/utils/eventTypes';
 
@@ -135,11 +134,7 @@ export const getPastZvcEvents = async () => {
   return docs;
 };
 
-/**
- * Upcoming events for the AHC page's Upcoming Events section: Astoria Horror
- * Club nights plus the neighborhood types (Rewind Wednesdays, Fridays at
- * Medusa, Brewscares, Bingo, Horror Brunch), all in one date-sorted list.
- */
+/** Upcoming Astoria Horror Club events (free), for the AHC page. */
 export const getUpcomingAhcEvents = async () => {
   const { docs } = await payload.find({
     collection: 'events',
@@ -148,7 +143,7 @@ export const getUpcomingAhcEvents = async () => {
         equals: 'published',
       },
       eventType: {
-        in: ['ahc', ...COMMUNITY_EVENT_TYPES],
+        equals: 'ahc',
       },
       datetime: {
         greater_than: nowMinus30Minutes(),
