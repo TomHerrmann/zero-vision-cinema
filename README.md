@@ -233,6 +233,13 @@ browser; everything else is server-only.
 | `QSTASH_CURRENT_SIGNING_KEY` / `QSTASH_NEXT_SIGNING_KEY` | Verify inbound QStash requests |
 | `QSTASH_URL` | **Local only** — point at the QStash dev server. Do **not** set in prod (must default to the cloud). |
 
+**Notion event board**
+| Var | What it's for |
+|---|---|
+| `NOTION_TOKEN` | Internal integration token (share the Events and Tasks databases with it). Sync is off until set. |
+| `NOTION_EVENTS_DATABASE_ID` | The "ZVC Events" database |
+| `NOTION_TASKS_DATABASE_ID` | The "Zero Vision Cinema Tasks" database |
+
 **Email / newsletter**
 | Var | What it's for |
 |---|---|
