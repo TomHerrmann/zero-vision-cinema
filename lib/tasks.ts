@@ -61,3 +61,30 @@ export async function enqueueRewardEmail(rewardId: number, source: string): Prom
     );
   }
 }
+
+/**
+ * Enqueue a Notion sync for an event (create/update its row and checklist, or
+ * mark it cancelled). Never throws: a missed sync is logged, not allowed to
+ * fail the CMS save. No-op until the Notion env vars are set.
+ */
+export async function enqueueNotionEventSync(
+  eventId: number,
+  action: 'sync' | 'cancel',
+  version: string
+): Promise<void> {
+  if (!process.env.NOTION_TOKEN) return;
+  try {
+    await qstash.publishJSON({
+      url: `${QSTASH_TARGET_BASE_URL}/api/tasks/sync-event-to-notion`,
+      body: { eventId, action },
+      deduplicationId: `notion-event-${action}-${eventId}-${version}`.replace(/[^\w-]/g, '_'),
+      retries: 3,
+      failureCallback: `${QSTASH_TARGET_BASE_URL}/api/tasks/sync-event-to-notion/failure`,
+    });
+  } catch (enqueueErr) {
+    await logtail.error(
+      `enqueueNotionEventSync: failed to enqueue ${action} for event ${eventId}: ${enqueueErr}`,
+      { method: 'POST', timestamp: new Date().toISOString() }
+    );
+  }
+}

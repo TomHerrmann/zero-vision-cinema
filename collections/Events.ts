@@ -10,6 +10,7 @@ import {
 } from '@/lib/openlibrary';
 import { plotToLexical, richTextIsBlank } from '@/utils/omdbFill';
 import { Location } from '@/payload-types';
+import { enqueueNotionEventSync } from '@/lib/tasks';
 import {
   EVENT_TYPE_NAMES,
   FILM_FORMAT_NAMES,
@@ -397,6 +398,20 @@ export const Events: CollectionConfig = {
           );
         }
         return data;
+      },
+    ],
+    // Notion board: a published event gets an Events row and its task checklist.
+    // Seat-count writes (webhook) set skipStripeSync and are ignored.
+    afterChange: [
+      async ({ doc, context }) => {
+        if (context?.skipStripeSync || doc._status !== 'published') return doc;
+        await enqueueNotionEventSync(doc.id, 'sync', String(doc.updatedAt));
+        return doc;
+      },
+    ],
+    afterDelete: [
+      async ({ doc }) => {
+        await enqueueNotionEventSync(doc.id, 'cancel', String(Date.now()));
       },
     ],
     // No broadcast hooks: the daily send-due-broadcasts task queries by date
