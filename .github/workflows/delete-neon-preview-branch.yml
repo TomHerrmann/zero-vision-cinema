@@ -5,26 +5,46 @@ name: Delete Neon preview branch
 # deletes anything else: see the guards in
 # .github/scripts/delete-neon-preview-branch.sh.
 #
+# It can also be run by hand from the Actions tab for one already-closed PR
+# (enter its number), to clear branches left behind before this worked for
+# every PR. It refuses PRs that are still open.
+#
+# Why pull_request_target and not pull_request: when Dependabot closes its own
+# PR (e.g. superseded by a newer bump), a pull_request run gets no Actions
+# secrets, so those branches were never deleted. pull_request_target runs in
+# the context of main, with main's copy of this file and of the script, and
+# never checks out or runs code from the PR. The PR's branch name is only
+# passed as data, through env, and the script validates it.
+#
 # Setup (repo Settings > Secrets and variables > Actions):
-#   secret   NEON_API_KEY     Neon Console > Account settings > API keys
+#   secret   NEON_API_KEY     Neon Console > Organization settings > API keys
 #   variable NEON_PROJECT_ID  Neon Console > Project settings
 
 on:
-  pull_request:
+  pull_request_target:
     types: [closed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Number of the closed PR whose Neon preview branch to delete
+        required: true
+        type: string
 
 permissions: {}
 
 concurrency:
-  group: neon-preview-cleanup-${{ github.event.pull_request.number }}
+  group: neon-preview-cleanup-${{ github.event.pull_request.number || inputs.pr_number }}
   cancel-in-progress: false
 
 jobs:
   delete-branch:
-    # PRs from branches in this repo only (never forks).
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # PRs from branches in this repo only (never forks). Manual runs check
+    # the same thing below, after looking the PR up.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      pull-requests: read
     steps:
       # The guard script comes from the default branch, so a PR can't loosen
       # the rules it is judged by.
@@ -34,10 +54,34 @@ jobs:
           sparse-checkout: .github/scripts
           persist-credentials: false
 
+      - name: Find the PR's branch
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          INPUT_PR: ${{ inputs.pr_number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" != "workflow_dispatch" ]]; then
+            echo "head_ref=$EVENT_HEAD_REF" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$INPUT_PR" =~ ^[0-9]+$ ]] || { echo "::error::PR number must be digits only."; exit 1; }
+          pr="$(gh api "repos/$REPO/pulls/$INPUT_PR")"
+          state="$(jq -r '.state' <<<"$pr")"
+          head_repo="$(jq -r '.head.repo.full_name // ""' <<<"$pr")"
+          head_ref="$(jq -r '.head.ref' <<<"$pr")"
+          [[ "$state" == "closed" ]] || { echo "::error::PR #$INPUT_PR is still open; nothing deleted."; exit 1; }
+          [[ "$head_repo" == "$REPO" ]] || { echo "::error::PR #$INPUT_PR came from a fork; nothing deleted."; exit 1; }
+          echo "PR #$INPUT_PR is closed; its branch is '$head_ref'."
+          echo "head_ref=$head_ref" >> "$GITHUB_OUTPUT"
+
       - name: Delete this PR's Neon preview branch
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
           # Passed through env, never interpolated into the script.
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REF: ${{ steps.pr.outputs.head_ref }}
         run: bash .github/scripts/delete-neon-preview-branch.sh
