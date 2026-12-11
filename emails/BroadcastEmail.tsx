@@ -149,12 +149,12 @@ const COPY: Record<VoiceKey, Voice> = {
     announcement: {
       kicker: 'Coming up',
       blurb:
-        "Our next Friday at Medusa is set. It's free and open to all — here are the details.",
+        "Our next Physical Media Friday is set. It's free and open to all — here are the details.",
     },
     reminder: {
       kicker: 'Tonight',
       blurb:
-        "It's Friday at Medusa tonight. No ticket needed — come hang out with us.",
+        "It's Physical Media Friday tonight. No ticket needed — come hang out with us.",
     },
   },
   brewPaid: {
