@@ -23,7 +23,7 @@ const SUBTITLES: Record<string, string> = {
   ahc: 'Free movie night',
   bookclub: 'Free book discussion',
   rww: 'Free Wednesday night',
-  fri: 'Free Physical Media Friday',
+  fri: 'Friday night movie',
   brew: 'Ticketed stand-up comedy',
   bingo: 'Free bingo night',
   brunch: 'Free Saturday brunch',
