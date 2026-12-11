@@ -4,7 +4,7 @@ import { zonedDateParts, zonedWallTimeToUtc } from './broadcastSchedule';
 export type EventType = Event['eventType'];
 
 /**
- * Recurring neighborhood nights (Rewind Wednesdays, Fridays at Medusa,
+ * Recurring neighborhood nights (Rewind Wednesdays, Physical Media Friday,
  * Brewscares, Bingo, Horror Brunch). Each keeps its own description and poster, and none is
  * driven by a book. All are free except Brewscares (see PAID_EVENT_TYPES).
  */
@@ -53,7 +53,7 @@ export const EVENT_TYPE_NAMES: Record<EventType, string> = {
   ahc: 'Astoria Horror Club',
   bookclub: 'Astoria Horror Book Club',
   rww: 'Rewind Wednesdays',
-  fri: 'Fridays at Medusa',
+  fri: 'Physical Media Friday',
   brew: 'Brewscares',
   bingo: 'Bingo',
   brunch: 'Horror Brunch',
