@@ -85,8 +85,8 @@ function descriptionText(ev: WeeklyEvent): string {
 /**
  * One event as an embed, laid out like a row of the weekly email: type (and
  * FREE tag), title, time and venue, description, then the ticket / calendar
- * links. `poster: 'thumbnail'` puts the poster beside the text (the weekly
- * layout); `'image'` shows it full width (the day-of post).
+ * links. `poster: 'thumbnail'` puts the poster beside the text (both posts
+ * use this); `'image'` shows it full width.
  */
 export function eventEmbed(
   ev: WeeklyEvent,
