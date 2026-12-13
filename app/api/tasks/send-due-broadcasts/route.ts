@@ -13,6 +13,8 @@ import {
   etDayRangeUtc,
   etDateKey,
   isEtSunday,
+  zonedDateParts,
+  zonedWallTimeToUtc,
 } from '@/utils/broadcastSchedule';
 import { retireClosedPaymentLinks } from '@/lib/retirePaymentLinks';
 import { eventClosesAt } from '@/utils/eventEnded';
@@ -20,6 +22,18 @@ import { eventClosesAt } from '@/utils/eventEnded';
 const WEEKLY_URL = `${QSTASH_TARGET_BASE_URL}/api/tasks/send-weekly-broadcast`;
 const WEEKLY_FAILURE_URL = `${QSTASH_TARGET_BASE_URL}/api/tasks/send-weekly-broadcast/failure`;
 const RETIRE_URL = `${QSTASH_TARGET_BASE_URL}/api/tasks/retire-payment-links`;
+const DISCORD_URL = `${QSTASH_TARGET_BASE_URL}/api/tasks/post-discord`;
+const DISCORD_FAILURE_URL = `${QSTASH_TARGET_BASE_URL}/api/tasks/post-discord/failure`;
+
+/** ET hour the Discord posts go out: the weekly post on Sundays, the day-of post on event days. */
+const DISCORD_WEEKLY_HOUR = 10;
+const DISCORD_DAYOF_HOUR = 12;
+
+/** `hour`:00 ET today, as UTC. */
+function etTodayAt(now: Date, hour: number): Date {
+  const { year, month, day } = zonedDateParts(now, 'America/New_York');
+  return zonedWallTimeToUtc(year, month, day, hour, 0, 'America/New_York');
+}
 
 /**
  * QStash-scheduled task: runs each morning at 9am ET (see
@@ -33,6 +47,8 @@ const RETIRE_URL = `${QSTASH_TARGET_BASE_URL}/api/tasks/retire-payment-links`;
  *    (`npm run broadcast:send`).
  *  - Every day: switches off Stripe payment links for events whose sales have
  *    closed, and schedules the same sweep for when each of today's events closes.
+ *  - Discord: queues the weekly post (Sundays, 10am ET) and the day-of post
+ *    (days with an event after noon, noon ET) to `/api/tasks/post-discord`.
  */
 export async function POST(req: Request) {
   try {
@@ -120,12 +136,42 @@ export async function POST(req: Request) {
       );
     }
 
+    // Queue today's Discord posts. Best-effort for the same reason as above:
+    // a failure here must not re-dispatch the weekly email.
+    const discord: string[] = [];
+    try {
+      const dateKey = etDateKey(now);
+      const dedupDate = dateKey.replace(/-/g, '');
+      const queue = async (kind: 'weekly' | 'dayof', at: Date) => {
+        await qstash.publishJSON({
+          url: DISCORD_URL,
+          body: { kind, dateKey },
+          // A retry of this run past the post time delivers right away.
+          notBefore: Math.ceil(Math.max(at.getTime(), now.getTime()) / 1000),
+          retries: 3,
+          failureCallback: DISCORD_FAILURE_URL,
+          deduplicationId: `discord-${kind}-${dedupDate}`,
+        });
+        discord.push(kind);
+      };
+      if (weekly) await queue('weekly', etTodayAt(now, DISCORD_WEEKLY_HOUR));
+      const dayOfAt = etTodayAt(now, DISCORD_DAYOF_HOUR);
+      if (todaysEvents.some((e) => new Date(e.datetime) > dayOfAt)) {
+        await queue('dayof', dayOfAt);
+      }
+    } catch (err) {
+      await logtail.error(
+        `API /tasks/send-due-broadcasts: queueing Discord posts failed: ${err}`
+      );
+    }
+
     return NextResponse.json(
       {
         received: true,
         weekly,
         retiredPaymentLinks,
         scheduledRetirements,
+        discord,
       },
       { status: 200 }
     );

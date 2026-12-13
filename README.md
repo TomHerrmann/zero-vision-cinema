@@ -176,6 +176,7 @@ and calls the failure endpoint (logged to BetterStack).
 | `POST /api/tasks/send-refund-request-email`   | QStash worker: emails us about a new refund request                     |
 | `POST /api/tasks/send-due-broadcasts`         | QStash schedule (daily 9am ET): dispatches the broadcasts due that day  |
 | `POST /api/tasks/send-broadcast`              | QStash worker: sends one event announcement/reminder broadcast          |
+| `POST /api/tasks/post-discord`                | QStash worker: Discord weekly post (Sun 10am ET) / day-of post (noon ET) |
 | `POST /api/subscribe`                         | Newsletter sign-up → Resend contact                                     |
 | `POST /api/contact`                           | Contact form                                                            |
 | `/api/omdb-lookup`, `/api/openlibrary-lookup` | Admin metadata auto-fill                                                |
@@ -232,6 +233,15 @@ browser; everything else is server-only.
 | `QSTASH_TOKEN` | QStash publish token |
 | `QSTASH_CURRENT_SIGNING_KEY` / `QSTASH_NEXT_SIGNING_KEY` | Verify inbound QStash requests |
 | `QSTASH_URL` | **Local only** — point at the QStash dev server. Do **not** set in prod (must default to the cloud). |
+
+**Discord (event posts)**
+| Var | What it's for |
+|---|---|
+| `DISCORD_WEBHOOK_URL_TEST` | Webhook for the private test channel. Default target for every post (Preview + Production). |
+| `DISCORD_WEBHOOK_URL` | Webhook for the real channel (Production only). Unused unless `DISCORD_POST_TO_LIVE=true`. |
+| `DISCORD_POST_TO_LIVE` | Set to `true` in Production to post to the real channel. Leave unset until approved. |
+
+Try a post in the test channel with `npm run discord:test -- --kind weekly --dry-run` (drop `--dry-run` to post; `--kind dayof`; `--at <ISO time>` to build it as of another moment).
 
 **Email / newsletter**
 | Var | What it's for |
