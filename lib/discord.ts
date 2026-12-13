@@ -9,14 +9,15 @@ import { richTextIsEmpty, richTextToPlain } from '@/utils/richText';
  *  - Weekly post: mirrors the Sunday "This week at ZVC" email — same events,
  *    posters, descriptions (the event's own, else the OMDb / Open Library one),
  *    times, venues and ticket links.
- *  - Day-of post: "Don't forget..." followed by each of today's events.
+ *  - Day-of post: one message per event, "Don't forget, {title} tonight!"
+ *    followed by the same event card as the weekly post.
  *
  * Every word here is Tom and Mary's: either copied from the weekly email or
  * the day-of opener they gave. Change wording here, not in the builders.
  */
 
-/** Tom's day-of opener. */
-export const DAY_OF_OPENER = "Don't forget...";
+/** Tom's day-of opener, one per event. */
+export const dayOfOpener = (title: string) => `Don't forget, ${title} tonight!`;
 
 // Labels reused verbatim from the weekly email (emails/WeeklyEmail.tsx).
 const WEEKLY_KICKER = 'This week at ZVC';
@@ -161,12 +162,12 @@ export function weeklyMessages(
   return groups.map((embeds, i) => (i === 0 ? { content: header, embeds } : { embeds }));
 }
 
-/** The day-of post: the opener, then each of today's events with its poster. */
+/** The day-of post: one message per event, Tom's opener then the weekly card. */
 export function dayOfMessages(events: WeeklyEvent[]): DiscordMessage[] {
-  const groups = packEmbeds(events.map((ev) => eventEmbed(ev, 'image')));
-  return groups.map((embeds, i) =>
-    i === 0 ? { content: DAY_OF_OPENER, embeds } : { embeds }
-  );
+  return events.map((ev) => ({
+    content: dayOfOpener(ev.title),
+    embeds: [eventEmbed(ev, 'thumbnail')],
+  }));
 }
 
 /**

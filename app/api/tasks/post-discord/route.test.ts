@@ -86,8 +86,8 @@ describe('POST /api/tasks/post-discord', () => {
     await POST(req());
     expect(h.find.mock.calls[0][0].where.datetime.less_than).toBe('2026-12-14T05:00:00.000Z');
     const [msg] = posted();
-    expect(msg.content).toBe("Don't forget...");
-    expect(msg.embeds[0].image).toEqual({ url: 'https://img/p.jpg' });
+    expect(msg.content).toBe("Don't forget, The Thing tonight!");
+    expect(msg.embeds[0].thumbnail).toEqual({ url: 'https://img/p.jpg' });
   });
 
   it('drops a post queued for another day', async () => {

@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { WeeklyEvent } from '@/emails/WeeklyEmail';
 import {
-  DAY_OF_OPENER,
   dayOfMessages,
   discordWebhookUrl,
   DiscordRejectedError,
@@ -97,10 +96,13 @@ describe('messages', () => {
     expect(msgs[0].embeds).toHaveLength(2);
   });
 
-  it("day-of: opens with Tom's line", () => {
-    const msgs = dayOfMessages([ev()]);
-    expect(msgs[0].content).toBe(DAY_OF_OPENER);
-    expect(msgs[0].content).toBe("Don't forget...");
+  it("day-of: one message per event, opening with Tom's line", () => {
+    const msgs = dayOfMessages([ev(), ev({ id: 4, title: 'Alien' })]);
+    expect(msgs.map((m) => m.content)).toEqual([
+      "Don't forget, The Thing tonight!",
+      "Don't forget, Alien tonight!",
+    ]);
+    expect(msgs[0].embeds).toEqual([eventEmbed(ev(), 'thumbnail')]);
   });
 });
 

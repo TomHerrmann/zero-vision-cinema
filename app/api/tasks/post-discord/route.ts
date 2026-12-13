@@ -20,7 +20,7 @@ type Body = { kind?: DiscordPostKind; dateKey?: string };
  * daily 9am ET run (`/api/tasks/send-due-broadcasts`) with a delivery time:
  *
  *  - `weekly` (Sundays, 10am ET): the "This week at ZVC" email's events.
- *  - `dayof`  (any day with events, noon ET): "Don't forget..." + today's events.
+ *  - `dayof`  (any day with events, noon ET): one "Don't forget, {title} tonight!" per event.
  *
  * Events are read when the post goes out, not when it was queued, so edits made
  * that morning are picked up and events that have already started are left out.
