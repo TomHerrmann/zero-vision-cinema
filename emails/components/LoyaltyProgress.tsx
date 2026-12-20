@@ -1,9 +1,5 @@
 import { Img, Link, Section, Text } from '@react-email/components';
-import {
-  EMAIL_EYEBALL_PNG_URL,
-  EMAIL_EYEBALL_SLASHED_PNG_URL,
-  ZVC_SITE_URL,
-} from '@/app/constants/constants';
+import { EMAIL_EYEBALL_SLASHED_PNG_URL, ZVC_SITE_URL } from '@/app/constants/constants';
 import { REWARD_PURCHASES, WINDOW_DAYS, type LoyaltyNotice } from '@/lib/loyalty';
 import {
   BLACKOUT,
@@ -19,32 +15,11 @@ import {
 
 const EVENTS_URL = `${ZVC_SITE_URL}/events`;
 
-function fmtDay(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-US', {
-    timeZone: 'America/New_York',
-    month: 'long',
-    day: 'numeric',
-  });
-}
-
 function fmtLongDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-US', {
     timeZone: 'America/New_York',
     dateStyle: 'long',
   });
-}
-
-function purchases(n: number): string {
-  return `${n} more ticket purchase${n === 1 ? '' : 's'}`;
-}
-
-/** Progress sentence, e.g. "Make 2 more ticket purchases by October 12 …". */
-function progressLine(remaining: number, deadline: string | null): string {
-  if (remaining <= 0) return 'Your next free ticket is on its way.';
-  if (!deadline) {
-    return `Make ${remaining} ticket purchases within ${WINDOW_DAYS} days and your next ticket is on us.`;
-  }
-  return `Make ${purchases(remaining)} by ${fmtDay(deadline)} and your next ticket is on us.`;
 }
 
 /** Headline + body copy for a notice. Exported for tests. */
@@ -68,33 +43,25 @@ export function loyaltyCopy(notice: LoyaltyNotice): {
     case 'voided':
       return {
         kicker: 'Free-ticket code cancelled',
-        body: `This order counted toward your free ticket, so code ${notice.code} is no longer valid. ${progressLine(notice.remaining, notice.deadline)}`,
-      };
-    case 'progress':
-      return {
-        kicker: notice.afterRefund ? 'Your free-ticket progress' : 'Earn a free ticket',
-        body: notice.afterRefund
-          ? `This refund no longer counts toward a free ticket. ${progressLine(notice.remaining, notice.deadline)}`
-          : progressLine(notice.remaining, notice.deadline),
+        body: `This order counted toward your free ticket, so code ${notice.code} is no longer valid.`,
       };
   }
 }
 
 /**
- * Three eyeballs, one crossed out per qualifying purchase in the window, so
- * the third purchase crosses out all three.
+ * Three crossed-out eyeballs: the purchases that earned the code. Only shown
+ * with an earned code now that the program no longer tracks progress.
  */
-function Eyes({ count }: { count: number }) {
-  const crossed = Math.min(Math.max(count, 0), REWARD_PURCHASES);
+function Eyes() {
   return (
     <table cellPadding="0" cellSpacing="0" role="presentation" style={eyesTable}>
       <tr>
         {Array.from({ length: REWARD_PURCHASES }, (_, i) => (
           <td key={i} style={eyeCell}>
             <Img
-              src={i < crossed ? EMAIL_EYEBALL_SLASHED_PNG_URL : EMAIL_EYEBALL_PNG_URL}
+              src={EMAIL_EYEBALL_SLASHED_PNG_URL}
               width="52"
-              alt={i < crossed ? 'Purchase counted' : 'Purchase to go'}
+              alt="Purchase counted"
               style={eye}
             />
           </td>
@@ -105,15 +72,15 @@ function Eyes({ count }: { count: number }) {
 }
 
 /**
- * Loyalty status block for transactional emails: the eyeball tally, then the
- * copy, and on the purchase that earns a reward, the code itself. Sits
+ * Free-ticket block for transactional emails: the copy, and on the purchase
+ * that earned a reward, the eyeball tally and the code itself. Sits
  * directly under the ticket (or the refund totals).
  */
 export default function LoyaltyProgress({ notice }: { notice: LoyaltyNotice }) {
   const { kicker, body } = loyaltyCopy(notice);
   return (
     <Section style={box}>
-      <Eyes count={notice.count} />
+      {notice.kind === 'earned' && <Eyes />}
       <Text style={kickerStyle}>{kicker}</Text>
       <Text style={bodyStyle}>{body}</Text>
       {notice.kind === 'earned' && notice.code && (
@@ -147,7 +114,10 @@ const eyesTable: React.CSSProperties = { margin: '0 0 12px' };
 const eyeCell: React.CSSProperties = { paddingRight: '10px' };
 const eye: React.CSSProperties = { display: 'block' };
 // Headline-sized so the offer draws the eye; Bootzy Condensed like section titles.
-const kickerStyle: React.CSSProperties = { ...sectionTitleStyle, margin: '0 0 8px' };
+const kickerStyle: React.CSSProperties = {
+  ...sectionTitleStyle,
+  margin: '0 0 8px',
+};
 const bodyStyle: React.CSSProperties = {
   fontFamily: BODY_FONT,
   color: GLOW,

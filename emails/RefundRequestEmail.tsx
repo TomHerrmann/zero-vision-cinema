@@ -32,10 +32,9 @@ function fmtDate(iso: string): string {
 }
 
 function loyaltyLine(summary: RefundRequestSummary): string | null {
-  const { countsTowardProgress, earnedCode, otherUsableCodes } = summary.loyalty;
+  const { earnedCode, otherUsableCodes } = summary.loyalty;
   const parts: string[] = [];
   if (earnedCode) parts.push(`voids code ${earnedCode} automatically`);
-  else if (countsTowardProgress) parts.push('drops one purchase from their progress');
   if (otherUsableCodes.length) parts.push(`they also hold ${otherUsableCodes.join(', ')}`);
   return parts.length ? parts.join('; ') : null;
 }

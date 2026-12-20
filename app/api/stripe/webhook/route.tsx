@@ -11,8 +11,8 @@ import {
 } from '@/lib/stripe';
 import { qstash, QSTASH_TARGET_BASE_URL } from '@/lib/qstash';
 import { addResendContact } from '@/lib/resend';
-import { enqueueRewardEmail, enqueueTicketEmail } from '@/lib/tasks';
-import { maybeIssueReward, voidRewardForRefund } from '@/lib/loyalty';
+import { enqueueTicketEmail } from '@/lib/tasks';
+import { voidRewardForRefund } from '@/lib/loyalty';
 
 const SOURCE = 'API /stripe/webhook';
 
@@ -224,21 +224,6 @@ export async function POST(req: Request) {
             item,
           },
         });
-
-        // Loyalty: this purchase may complete a free-ticket reward. Runs before
-        // the ticket email is enqueued so that email can say it was earned.
-        // Never fatal — the buyer is paid and recorded; log for follow-up.
-        if (newOrder.id && event_?.id) {
-          try {
-            const reward = await maybeIssueReward(payload, customerId);
-            if (reward) await enqueueRewardEmail(reward.id, SOURCE);
-          } catch (rewardErr) {
-            await logtail.error(
-              `${SOURCE}: loyalty check failed for order ${newOrder.id} (customer ${customerId}): ${rewardErr}`,
-              { method: 'POST', timestamp: new Date().toISOString() }
-            );
-          }
-        }
 
         // Set when QStash refused the message. Reported as a 500 *after* the
         // sold count is updated below, so Stripe retries the whole event and

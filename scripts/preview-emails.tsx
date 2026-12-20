@@ -20,7 +20,6 @@ import WeeklyEmail from '../emails/WeeklyEmail';
 import {
   ticketSample,
   ticketFreeSample,
-  ticketSecondSample,
   ticketEarnedSample,
   rewardSample,
   refundSample,
@@ -56,10 +55,6 @@ async function main() {
     {
       subject: `[QA] Your tickets for ${ticketSample.eventName} — Zero Vision Cinema`,
       react: <TicketEmail {...ticketSample} />,
-    },
-    {
-      subject: `[QA] Second purchase: ${ticketSecondSample.eventName} — Zero Vision Cinema`,
-      react: <TicketEmail {...ticketSecondSample} />,
     },
     {
       subject: `[QA] Third purchase (earned): ${ticketEarnedSample.eventName} — Zero Vision Cinema`,

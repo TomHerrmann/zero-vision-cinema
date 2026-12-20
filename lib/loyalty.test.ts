@@ -1,16 +1,13 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { Payload } from 'payload';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import {
   claimReward,
-  computeLoyaltyStatus,
   findUsableReward,
   generateRewardCode,
   getRefundEmailNotice,
   getTicketEmailNotice,
-  isQualifyingOrder,
   isRewardUsable,
-  maybeIssueReward,
   normalizeRewardCode,
   voidRewardForRefund,
   voidUsableRewardsForCustomer,
@@ -20,7 +17,7 @@ const NOW = new Date('2026-09-18T12:00:00.000Z');
 const daysAgo = (n: number) =>
   new Date(NOW.getTime() - n * 24 * 60 * 60 * 1000).toISOString();
 
-type O = Parameters<typeof isQualifyingOrder>[0] & Record<string, unknown>;
+type O = Record<string, unknown>;
 const order = (id: number, over: Partial<O> = {}): O => ({
   id,
   customerId: 'cus_1',
@@ -73,41 +70,6 @@ describe('codes', () => {
   });
 });
 
-describe('isQualifyingOrder', () => {
-  it('counts a paid, unrefunded, uncounted ticket order in the window', () => {
-    expect(isQualifyingOrder(order(1), NOW)).toBe(true);
-  });
-
-  it.each([
-    ['refunded', { refundedAt: daysAgo(0) }],
-    ['free (reward) order', { amountPaid: 0, redeemedReward: 5 }],
-    ['already counted toward a reward', { earnedReward: 5 }],
-    ['merch', { item: { relationTo: 'merch', value: 1 } }],
-    ['older than 60 days', { transactionDate: daysAgo(60.01) }],
-  ])('excludes %s', (_label, over) => {
-    expect(isQualifyingOrder(order(1, over as Partial<O>), NOW)).toBe(false);
-  });
-
-  it('includes an order just inside the window', () => {
-    expect(isQualifyingOrder(order(1, { transactionDate: daysAgo(59.99) }), NOW)).toBe(true);
-  });
-});
-
-describe('computeLoyaltyStatus', () => {
-  it('has no deadline with no purchases', () => {
-    expect(computeLoyaltyStatus([], NOW)).toEqual({ count: 0, remaining: 3, deadline: null });
-  });
-
-  it('counts down with a deadline 60 days after the oldest purchase', () => {
-    const status = computeLoyaltyStatus(
-      [{ transactionDate: '2026-09-01T00:00:00.000Z' }, { transactionDate: daysAgo(1) }],
-      NOW
-    );
-    expect(status.remaining).toBe(1);
-    expect(status.deadline).toBe('2026-10-31T00:00:00.000Z');
-  });
-});
-
 describe('isRewardUsable', () => {
   const base = { redeemedAt: null, voidedAt: null, expiresAt: daysAgo(-1) };
   it('is usable when unused and unexpired', () => {
@@ -122,70 +84,36 @@ describe('isRewardUsable', () => {
   });
 });
 
-describe('maybeIssueReward', () => {
-  let f: ReturnType<typeof fakePayload>;
-  beforeEach(() => {
-    f = fakePayload();
-  });
-
-  it('does nothing below the threshold', async () => {
-    f.h.orders = [order(1), order(2)];
-    expect(await maybeIssueReward(f.payload, 'cus_1', NOW)).toBeNull();
-    expect(f.h.create).not.toHaveBeenCalled();
-  });
-
-  it('ignores non-qualifying orders when counting', async () => {
-    f.h.orders = [order(1), order(2), order(3, { refundedAt: daysAgo(0) })];
-    expect(await maybeIssueReward(f.payload, 'cus_1', NOW)).toBeNull();
-  });
-
-  it('issues a 30-day reward and consumes exactly 3 orders at the threshold', async () => {
-    f.h.orders = [order(1), order(2), order(3)];
-    f.h.exec.mockResolvedValueOnce({ rows: [{ id: 1 }, { id: 2 }, { id: 3 }] });
-
-    const reward = await maybeIssueReward(f.payload, 'cus_1', NOW);
-
-    expect(reward).toMatchObject({ id: 99, customerId: 'cus_1' });
-    const data = f.h.create.mock.calls[0][0].data;
-    expect(data.expiresAt).toBe('2026-10-18T12:00:00.000Z');
-    expect(f.h.exec).toHaveBeenCalledTimes(1);
-    expect(f.h.delete).not.toHaveBeenCalled();
-  });
-
-  it('consumes only the oldest 3 when there are more', async () => {
-    f.h.orders = [order(1), order(2), order(3), order(4)];
-    f.h.exec.mockResolvedValueOnce({ rows: [{ id: 1 }, { id: 2 }, { id: 3 }] });
-
-    await maybeIssueReward(f.payload, 'cus_1', NOW);
-
-    const { sql, params } = new PgDialect().sqlToQuery(f.h.exec.mock.calls[0][0]);
-    expect(sql).toContain('"earned_reward_id" IS NULL');
-    expect(params).toEqual([99, 1, 2, 3]);
-  });
-
-  it('rolls back when a concurrent call already consumed some orders', async () => {
-    f.h.orders = [order(1), order(2), order(3)];
-    f.h.exec.mockResolvedValueOnce({ rows: [{ id: 1 }, { id: 2 }] });
-
-    expect(await maybeIssueReward(f.payload, 'cus_1', NOW)).toBeNull();
-    // Released what it did claim, and removed the reward.
-    expect(f.h.exec).toHaveBeenCalledTimes(2);
-    expect(f.h.delete).toHaveBeenCalledWith({ collection: 'rewards', id: 99 });
-  });
-});
-
 describe('findUsableReward / claimReward', () => {
   it('finds a usable code regardless of formatting', async () => {
     const f = fakePayload();
-    f.h.rewards = [{ id: 5, code: 'ZVC-7K3Q-M9XA', redeemedAt: null, voidedAt: null, expiresAt: daysAgo(-5) }];
+    f.h.rewards = [
+      {
+        id: 5,
+        code: 'ZVC-7K3Q-M9XA',
+        redeemedAt: null,
+        voidedAt: null,
+        expiresAt: daysAgo(-5),
+      },
+    ];
     const reward = await findUsableReward(f.payload, 'zvc7k3qm9xa', NOW);
     expect(reward?.id).toBe(5);
-    expect(f.h.find.mock.calls[0][0].where).toEqual({ code: { equals: 'ZVC-7K3Q-M9XA' } });
+    expect(f.h.find.mock.calls[0][0].where).toEqual({
+      code: { equals: 'ZVC-7K3Q-M9XA' },
+    });
   });
 
   it('rejects a used code', async () => {
     const f = fakePayload();
-    f.h.rewards = [{ id: 5, code: 'ZVC-7K3Q-M9XA', redeemedAt: daysAgo(1), voidedAt: null, expiresAt: daysAgo(-5) }];
+    f.h.rewards = [
+      {
+        id: 5,
+        code: 'ZVC-7K3Q-M9XA',
+        redeemedAt: daysAgo(1),
+        voidedAt: null,
+        expiresAt: daysAgo(-5),
+      },
+    ];
     expect(await findUsableReward(f.payload, 'ZVC-7K3Q-M9XA', NOW)).toBeNull();
   });
 
@@ -209,7 +137,10 @@ describe('voidRewardForRefund', () => {
     const f = fakePayload();
     f.h.exec.mockResolvedValueOnce({ rows: [{ code: 'ZVC-7K3Q-M9XA' }] });
 
-    const effect = await voidRewardForRefund(f.payload, { id: 1, earnedReward: 5 });
+    const effect = await voidRewardForRefund(f.payload, {
+      id: 1,
+      earnedReward: 5,
+    });
 
     expect(effect).toEqual({ kind: 'voided', code: 'ZVC-7K3Q-M9XA' });
     expect(f.h.exec).toHaveBeenCalledTimes(2);
@@ -218,9 +149,16 @@ describe('voidRewardForRefund', () => {
   it('leaves an already-redeemed reward alone', async () => {
     const f = fakePayload();
     f.h.exec.mockResolvedValueOnce({ rows: [] });
-    f.h.findByID.mockResolvedValue({ id: 5, code: 'ZVC-7K3Q-M9XA', redeemedAt: daysAgo(1) });
+    f.h.findByID.mockResolvedValue({
+      id: 5,
+      code: 'ZVC-7K3Q-M9XA',
+      redeemedAt: daysAgo(1),
+    });
 
-    const effect = await voidRewardForRefund(f.payload, { id: 1, earnedReward: { id: 5 } as never });
+    const effect = await voidRewardForRefund(f.payload, {
+      id: 1,
+      earnedReward: { id: 5 } as never,
+    });
 
     expect(effect).toEqual({ kind: 'alreadyRedeemed', code: 'ZVC-7K3Q-M9XA' });
     expect(f.h.exec).toHaveBeenCalledTimes(1); // no release
@@ -248,24 +186,22 @@ describe('voidUsableRewardsForCustomer', () => {
 });
 
 describe('email notices', () => {
-  it('ticket: progress for a counted purchase', async () => {
+  it('ticket: nothing for an ordinary paid purchase (no more progress)', async () => {
     const f = fakePayload();
-    f.h.orders = [order(1, { transactionDate: '2026-09-10T00:00:00.000Z' }), order(2)];
-    const notice = await getTicketEmailNotice(f.payload, order(2) as never, NOW);
-    expect(notice).toEqual({
-      kind: 'progress',
-      count: 2,
-      remaining: 1,
-      deadline: '2026-11-09T00:00:00.000Z',
-    });
+    f.h.orders = [order(1), order(2)];
+    expect(await getTicketEmailNotice(f.payload, order(2) as never)).toBeNull();
+    expect(f.h.find).not.toHaveBeenCalled();
   });
 
   it('ticket: earned when this purchase completed a reward', async () => {
     const f = fakePayload();
-    f.h.findByID.mockResolvedValue({ id: 9, code: 'ZVC-7K3Q-M9XA', expiresAt: daysAgo(-30) });
-    expect(await getTicketEmailNotice(f.payload, order(3, { earnedReward: 9 }) as never, NOW)).toEqual({
+    f.h.findByID.mockResolvedValue({
+      id: 9,
+      code: 'ZVC-7K3Q-M9XA',
+      expiresAt: daysAgo(-30),
+    });
+    expect(await getTicketEmailNotice(f.payload, order(3, { earnedReward: 9 }) as never)).toEqual({
       kind: 'earned',
-      count: 3,
       code: 'ZVC-7K3Q-M9XA',
       expiresAt: daysAgo(-30),
     });
@@ -277,51 +213,46 @@ describe('email notices', () => {
     const notice = await getTicketEmailNotice(
       f.payload,
       order(3, { amountPaid: 0, redeemedReward: 9 }) as never,
-      NOW
     );
-    expect(notice).toEqual({ kind: 'redeemed', count: 0, code: 'ZVC-7K3Q-M9XA' });
+    expect(notice).toEqual({ kind: 'redeemed', code: 'ZVC-7K3Q-M9XA' });
   });
 
-  it('refund: voided reward with new progress', async () => {
+  it('refund: voided reward', async () => {
     const f = fakePayload();
-    f.h.findByID.mockResolvedValue({ id: 9, code: 'ZVC-7K3Q-M9XA', voidedAt: daysAgo(0) });
+    f.h.findByID.mockResolvedValue({
+      id: 9,
+      code: 'ZVC-7K3Q-M9XA',
+      voidedAt: daysAgo(0),
+    });
     f.h.orders = [order(1), order(2)];
     const notice = await getRefundEmailNotice(
       f.payload,
       order(3, { earnedReward: 9, refundedAt: daysAgo(0) }) as never,
-      NOW
     );
-    expect(notice).toMatchObject({ kind: 'voided', count: 2, code: 'ZVC-7K3Q-M9XA', remaining: 1 });
+    expect(notice).toEqual({ kind: 'voided', code: 'ZVC-7K3Q-M9XA' });
   });
 
   it('refund: nothing when the reward was already redeemed', async () => {
     const f = fakePayload();
-    f.h.findByID.mockResolvedValue({ id: 9, code: 'X', voidedAt: null, redeemedAt: daysAgo(1) });
+    f.h.findByID.mockResolvedValue({
+      id: 9,
+      code: 'X',
+      voidedAt: null,
+      redeemedAt: daysAgo(1),
+    });
     const notice = await getRefundEmailNotice(
       f.payload,
       order(3, { earnedReward: 9, refundedAt: daysAgo(0) }) as never,
-      NOW
     );
     expect(notice).toBeNull();
   });
 
-  it('refund: progress when the order was counting toward one', async () => {
+  it('refund: nothing for an order that earned no code', async () => {
     const f = fakePayload();
     f.h.orders = [order(1)];
     const notice = await getRefundEmailNotice(
       f.payload,
       order(2, { refundedAt: daysAgo(0) }) as never,
-      NOW
-    );
-    expect(notice).toMatchObject({ kind: 'progress', count: 1, remaining: 2, afterRefund: true });
-  });
-
-  it('refund: nothing for an order outside the window', async () => {
-    const f = fakePayload();
-    const notice = await getRefundEmailNotice(
-      f.payload,
-      order(2, { refundedAt: daysAgo(0), transactionDate: daysAgo(70) }) as never,
-      NOW
     );
     expect(notice).toBeNull();
   });

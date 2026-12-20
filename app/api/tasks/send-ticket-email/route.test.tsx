@@ -146,7 +146,7 @@ describe('send-ticket-email task', () => {
   });
 
   it('passes the loyalty status to the email', async () => {
-    const notice = { kind: 'progress', count: 1, remaining: 2, deadline: '2026-08-28T00:00:00.000Z' };
+    const notice = { kind: 'redeemed', code: 'ZVC-7K3Q-M9XA' };
     h.getTicketEmailNotice.mockResolvedValue(notice);
 
     await POST(req());
