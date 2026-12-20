@@ -12,7 +12,6 @@ const h = vi.hoisted(() => ({
   update: vi.fn(),
   publishJSON: vi.fn(),
   addResendContact: vi.fn(),
-  maybeIssueReward: vi.fn(),
   voidRewardForRefund: vi.fn(),
 }));
 
@@ -36,7 +35,6 @@ vi.mock('@/lib/qstash', () => ({
 }));
 vi.mock('@/lib/resend', () => ({ addResendContact: h.addResendContact }));
 vi.mock('@/lib/loyalty', () => ({
-  maybeIssueReward: h.maybeIssueReward,
   voidRewardForRefund: h.voidRewardForRefund,
 }));
 vi.mock('payload', () => ({
@@ -109,7 +107,6 @@ beforeEach(() => {
   h.update.mockReset().mockResolvedValue({});
   h.publishJSON.mockReset().mockResolvedValue({ messageId: 'msg_1' });
   h.addResendContact.mockReset().mockResolvedValue(undefined);
-  h.maybeIssueReward.mockReset().mockResolvedValue(null);
   h.voidRewardForRefund.mockReset().mockResolvedValue(null);
   // Default: no existing order, and the product is an event.
   findReturns([], [event_]);
@@ -217,47 +214,13 @@ describe('stripe webhook — payment_intent.succeeded', () => {
 });
 
 describe('stripe webhook — loyalty rewards', () => {
-  it('checks the buyer for a reward and enqueues the reward email when earned', async () => {
-    h.maybeIssueReward.mockResolvedValue({ id: 77, code: 'ZVC-AAAA-BBBB' });
-
+  it('no longer issues free-ticket codes: a purchase enqueues only the ticket email', async () => {
     const res = await POST(req());
 
     expect(res.status).toBe(200);
-    expect(h.maybeIssueReward).toHaveBeenCalledWith(expect.anything(), 'cus_123');
-    const urls = h.publishJSON.mock.calls.map((c) => c[0].url);
-    expect(urls).toEqual([
-      // Reward first, so the ticket email can say it was earned.
-      'https://zvc.test/api/tasks/send-reward-email',
+    expect(h.publishJSON.mock.calls.map((c) => c[0].url)).toEqual([
       'https://zvc.test/api/tasks/send-ticket-email',
     ]);
-    expect(h.publishJSON.mock.calls[0][0]).toMatchObject({
-      body: { rewardId: 77 },
-      deduplicationId: 'reward-email-77',
-    });
-  });
-
-  it('sends no reward email below the threshold', async () => {
-    await POST(req());
-    expect(h.publishJSON).toHaveBeenCalledTimes(1); // ticket only
-  });
-
-  it('still fulfils the order when the loyalty check throws', async () => {
-    h.maybeIssueReward.mockRejectedValue(new Error('db down'));
-
-    const res = await POST(req());
-
-    expect(res.status).toBe(200);
-    expect(h.publishJSON.mock.calls[0][0].url).toBe(
-      'https://zvc.test/api/tasks/send-ticket-email'
-    );
-  });
-
-  it('skips the loyalty check for merch', async () => {
-    findReturns([], [], [{ id: 9, merchSold: 0 }]);
-
-    await POST(req());
-
-    expect(h.maybeIssueReward).not.toHaveBeenCalled();
   });
 
   describe('charge.refunded', () => {

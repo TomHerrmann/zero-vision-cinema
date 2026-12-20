@@ -5,8 +5,12 @@ import type { Order, Reward } from '@/payload-types';
 
 /**
  * Loyalty rewards: `REWARD_PURCHASES` separate paid ticket purchases within a
- * rolling `WINDOW_DAYS` earns a single-use code for one free ticket, valid for
+ * rolling `WINDOW_DAYS` earned a single-use code for one free ticket, valid for
  * `REWARD_VALID_DAYS`.
+ *
+ * The program has ended: no new codes are issued, and emails no longer show
+ * progress toward one. Codes already issued still redeem until they expire, and
+ * a refund still voids an unused code the refunded order helped earn.
  *
  * Buyers are identified by the Stripe customer id already stored on each order
  * (the webhook reuses one customer per email), so nothing here stores an email
@@ -20,30 +24,8 @@ export const REWARD_PURCHASES = 3;
 export const WINDOW_DAYS = 60;
 export const REWARD_VALID_DAYS = 30;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 // No 0/O, 1/I/L — codes get read off phones and typed by hand.
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-
-type QualifyingFields = Pick<
-  Order,
-  | 'id'
-  | 'amountPaid'
-  | 'transactionDate'
-  | 'refundedAt'
-  | 'item'
-  | 'earnedReward'
-  | 'redeemedReward'
->;
-
-export type LoyaltyStatus = {
-  /** Qualifying purchases so far in the current window. */
-  count: number;
-  /** Purchases still needed for a free ticket (0 when one is due). */
-  remaining: number;
-  /** When the oldest counted purchase ages out of the window (ISO), if any. */
-  deadline: string | null;
-};
 
 /** `ZVC-XXXX-XXXX`, drawn with a CSPRNG. */
 export function generateRewardCode(): string {
@@ -61,47 +43,13 @@ export function normalizeRewardCode(input: string): string {
   return s;
 }
 
-/**
- * Whether an order counts toward a reward: a paid (not free), unrefunded ticket
- * purchase inside the window that hasn't already been counted toward one.
- */
-export function isQualifyingOrder(order: QualifyingFields, now: Date): boolean {
-  const cutoff = now.getTime() - WINDOW_DAYS * DAY_MS;
-  return (
-    order.item?.relationTo === 'events' &&
-    Number(order.amountPaid) > 0 &&
-    !order.refundedAt &&
-    !order.earnedReward &&
-    !order.redeemedReward &&
-    new Date(order.transactionDate).getTime() > cutoff
-  );
-}
-
-/** Progress from a customer's qualifying orders (oldest first). */
-export function computeLoyaltyStatus(
-  qualifying: Pick<Order, 'transactionDate'>[],
-  _now: Date
-): LoyaltyStatus {
-  const count = qualifying.length;
-  const oldest = qualifying[0];
-  return {
-    count,
-    remaining: Math.max(0, REWARD_PURCHASES - count),
-    deadline: oldest
-      ? new Date(new Date(oldest.transactionDate).getTime() + WINDOW_DAYS * DAY_MS).toISOString()
-      : null,
-  };
-}
-
 /** A reward that can still be used: not redeemed, voided, or expired. */
 export function isRewardUsable(
   reward: Pick<Reward, 'redeemedAt' | 'voidedAt' | 'expiresAt'>,
   now: Date
 ): boolean {
   return (
-    !reward.redeemedAt &&
-    !reward.voidedAt &&
-    new Date(reward.expiresAt).getTime() > now.getTime()
+    !reward.redeemedAt && !reward.voidedAt && new Date(reward.expiresAt).getTime() > now.getTime()
   );
 }
 
@@ -112,81 +60,6 @@ async function execute<T>(payload: Payload, query: ReturnType<typeof sql>): Prom
   };
   const result = await db.drizzle.execute(query);
   return result.rows;
-}
-
-/** A customer's qualifying orders, oldest first. */
-export async function getQualifyingOrders(
-  payload: Payload,
-  customerId: string,
-  now: Date = new Date()
-): Promise<Order[]> {
-  const cutoff = new Date(now.getTime() - WINDOW_DAYS * DAY_MS).toISOString();
-  const { docs } = await payload.find({
-    collection: 'orders',
-    depth: 0,
-    pagination: false,
-    sort: 'transactionDate',
-    where: {
-      and: [
-        { customerId: { equals: customerId } },
-        { transactionDate: { greater_than: cutoff } },
-      ],
-    },
-  });
-  return docs.filter((o) => isQualifyingOrder(o, now));
-}
-
-export async function getLoyaltyStatus(
-  payload: Payload,
-  customerId: string,
-  now: Date = new Date()
-): Promise<LoyaltyStatus> {
-  return computeLoyaltyStatus(await getQualifyingOrders(payload, customerId, now), now);
-}
-
-/**
- * Issue a reward if the customer has reached `REWARD_PURCHASES` qualifying
- * orders. The oldest ones are consumed with a conditional UPDATE (only orders
- * not already counted); if a concurrent call got some of them first, this
- * reward is rolled back and null returned — the other call issued it.
- */
-export async function maybeIssueReward(
-  payload: Payload,
-  customerId: string,
-  now: Date = new Date()
-): Promise<Reward | null> {
-  const qualifying = await getQualifyingOrders(payload, customerId, now);
-  if (qualifying.length < REWARD_PURCHASES) return null;
-
-  const orderIds = qualifying.slice(0, REWARD_PURCHASES).map((o) => o.id);
-  const reward = await payload.create({
-    collection: 'rewards',
-    data: {
-      code: generateRewardCode(),
-      customerId,
-      issuedAt: now.toISOString(),
-      expiresAt: new Date(now.getTime() + REWARD_VALID_DAYS * DAY_MS).toISOString(),
-    },
-  });
-
-  const claimed = await execute<{ id: number }>(
-    payload,
-    sql`UPDATE "orders" SET "earned_reward_id" = ${reward.id}, "updated_at" = now()
-        WHERE "id" IN (${sql.join(orderIds.map((id) => sql`${id}`), sql`, `)})
-          AND "earned_reward_id" IS NULL
-        RETURNING "id"`
-  );
-
-  if (claimed.length < REWARD_PURCHASES) {
-    await execute(
-      payload,
-      sql`UPDATE "orders" SET "earned_reward_id" = NULL WHERE "earned_reward_id" = ${reward.id}`
-    );
-    await payload.delete({ collection: 'rewards', id: reward.id });
-    return null;
-  }
-
-  return reward;
 }
 
 /** Look up a code the buyer typed; null unless it exists and is usable. */
@@ -234,13 +107,11 @@ export async function releaseRewardClaim(payload: Payload, rewardId: number): Pr
 }
 
 export type RefundRewardEffect =
-  | { kind: 'voided'; code: string }
-  | { kind: 'alreadyRedeemed'; code: string }
-  | null;
+  { kind: 'voided'; code: string } | { kind: 'alreadyRedeemed'; code: string } | null;
 
 /**
  * A refunded order that earned a reward breaks it: void the reward (if unused)
- * and release the other orders so they count toward progress again. The
+ * and unlink the other orders from it. The
  * refunded order keeps its `earnedReward` link so the refund email can name the
  * voided code. A reward that's already been redeemed is left alone — the free
  * ticket stands.
@@ -281,36 +152,29 @@ export async function voidRewardForRefund(
 }
 
 /**
- * What the ticket / refund email says about the buyer's loyalty status. Every
- * kind carries `count`, the qualifying purchases in the current window, which
- * the email shows as crossed-out eyes out of `REWARD_PURCHASES`.
- * - `progress`: N more purchases by `deadline` for a free ticket.
+ * What the ticket / refund email says about the buyer's free-ticket code. Only
+ * codes already issued come up now that the program has ended (see top).
  * - `earned`: this purchase completed a reward; carries its code to show.
  * - `redeemed`: this order is the free ticket itself.
- * - `voided`: a refund cancelled an unused reward (plus the new progress).
+ * - `voided`: a refund cancelled an unused reward this order helped earn.
  */
 export type LoyaltyNotice =
-  | {
-      kind: 'progress';
-      count: number;
-      remaining: number;
-      deadline: string | null;
-      afterRefund?: boolean;
-    }
-  | { kind: 'earned'; count: number; code: string | null; expiresAt: string | null }
-  | { kind: 'redeemed'; count: number; code: string }
-  | { kind: 'voided'; count: number; code: string; remaining: number; deadline: string | null };
+  | { kind: 'earned'; code: string | null; expiresAt: string | null }
+  | { kind: 'redeemed'; code: string }
+  | { kind: 'voided'; code: string };
 
 function relId(rel: number | { id: number } | null | undefined): number | null {
   if (!rel) return null;
   return typeof rel === 'object' ? rel.id : rel;
 }
 
-/** Loyalty block for the ticket email; null for non-event orders. */
+/**
+ * Loyalty block for the ticket email: only for a free ticket paid with a code,
+ * or (on a resend) a purchase that earned one. Null otherwise.
+ */
 export async function getTicketEmailNotice(
   payload: Payload,
-  order: Order,
-  now: Date = new Date()
+  order: Order
 ): Promise<LoyaltyNotice | null> {
   if (order.item?.relationTo !== 'events') return null;
 
@@ -322,8 +186,7 @@ export async function getTicketEmailNotice(
       depth: 0,
       disableErrors: true,
     });
-    const status = await getLoyaltyStatus(payload, order.customerId, now);
-    return { kind: 'redeemed', count: status.count, code: reward?.code ?? '' };
+    return { kind: 'redeemed', code: reward?.code ?? '' };
   }
 
   const earnedId = relId(order.earnedReward);
@@ -336,63 +199,35 @@ export async function getTicketEmailNotice(
     });
     return {
       kind: 'earned',
-      count: REWARD_PURCHASES,
       code: reward?.code ?? null,
       expiresAt: reward?.expiresAt ?? null,
     };
   }
 
-  const status = await getLoyaltyStatus(payload, order.customerId, now);
-  return {
-    kind: 'progress',
-    count: status.count,
-    remaining: status.remaining,
-    deadline: status.deadline,
-  };
+  return null;
 }
 
 /**
- * Loyalty block for the refund email — only when the refund changed something:
- * it voided a reward, or the order was counting toward one. Null otherwise.
+ * Loyalty block for the refund email: only when the refund voided a code this
+ * order helped earn. Null otherwise.
  */
 export async function getRefundEmailNotice(
   payload: Payload,
-  order: Order,
-  now: Date = new Date()
+  order: Order
 ): Promise<LoyaltyNotice | null> {
   if (order.item?.relationTo !== 'events') return null;
 
   const earnedId = relId(order.earnedReward);
-  if (earnedId) {
-    const reward = await payload.findByID({
-      collection: 'rewards',
-      id: earnedId,
-      depth: 0,
-      disableErrors: true,
-    });
-    if (!reward?.voidedAt) return null; // already redeemed — nothing changed
-    const status = await getLoyaltyStatus(payload, order.customerId, now);
-    return {
-      kind: 'voided',
-      count: status.count,
-      code: reward.code,
-      remaining: status.remaining,
-      deadline: status.deadline,
-    };
-  }
+  if (!earnedId) return null;
 
-  // Was it counting toward progress before the refund?
-  const wasQualifying = isQualifyingOrder({ ...order, refundedAt: null }, now);
-  if (!wasQualifying) return null;
-
-  const status = await getLoyaltyStatus(payload, order.customerId, now);
-  return {
-    kind: 'progress',
-    count: status.count,
-    remaining: status.remaining,
-    deadline: status.deadline,
-    afterRefund: true,
-  };
+  const reward = await payload.findByID({
+    collection: 'rewards',
+    id: earnedId,
+    depth: 0,
+    disableErrors: true,
+  });
+  if (!reward?.voidedAt) return null; // already redeemed — nothing changed
+  return { kind: 'voided', code: reward.code };
 }
 
 /**

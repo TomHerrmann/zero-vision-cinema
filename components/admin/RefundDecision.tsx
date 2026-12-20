@@ -123,9 +123,7 @@ export function RefundDecision() {
         <dd>
           {loyalty.earnedCode
             ? `This order helped earn ${loyalty.earnedCode}; refunding it voids that code automatically.`
-            : loyalty.countsTowardProgress
-              ? 'Refunding drops this purchase from their free-ticket progress.'
-              : 'This order doesn’t count toward their progress.'}
+            : 'No free-ticket code depends on this order.'}
         </dd>
         {summary.stripeRefundId && (
           <>

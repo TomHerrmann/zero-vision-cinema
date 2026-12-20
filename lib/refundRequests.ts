@@ -3,7 +3,7 @@ import type { Payload } from 'payload';
 import { stripeCheckout } from '@/lib/stripe';
 import { logtail } from '@/lib/logtail';
 import { qstash, QSTASH_TARGET_BASE_URL } from '@/lib/qstash';
-import { isQualifyingOrder, isRewardUsable, voidUsableRewardsForCustomer } from '@/lib/loyalty';
+import { isRewardUsable, voidUsableRewardsForCustomer } from '@/lib/loyalty';
 import { refundDeclinedEmailReady } from '@/emails/RefundDeclinedEmail';
 import type { Event, Order, RefundRequest, Reward } from '@/payload-types';
 import { eventTitle } from '@/utils/eventTypes';
@@ -266,8 +266,6 @@ export type RefundRequestSummary = {
   eventDate: string | null;
   eventPassed: boolean;
   loyalty: {
-    /** The order counts toward the buyer's current free-ticket progress. */
-    countsTowardProgress: boolean;
     /** The order helped earn this code; the refund voids it automatically if unused. */
     earnedCode: string | null;
     /** Other unused codes the buyer holds (the "void their code" checkbox). */
@@ -334,7 +332,6 @@ export async function getRefundRequestSummary(
     eventDate: event_?.datetime ?? null,
     eventPassed: event_ ? new Date(event_.datetime).getTime() < now.getTime() : false,
     loyalty: {
-      countsTowardProgress: isQualifyingOrder({ ...order, refundedAt: null }, now),
       earnedCode: earned && isRewardUsable(earned, now) ? earned.code : null,
       otherUsableCodes: rewards
         .filter((r: Reward) => r.id !== earnedId && isRewardUsable(r, now))
