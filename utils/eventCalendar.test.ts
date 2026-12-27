@@ -86,14 +86,14 @@ describe('googleCalendarUrl', () => {
 });
 
 describe('calendarTitle', () => {
-  it('puts FREE before the series for $0 events', () => {
-    expect(calendarTitle('The Thing (1982)', 'Astoria Horror Club', true)).toBe(
-      'The Thing (1982) | FREE | Astoria Horror Club'
+  it('leads with the series and puts FREE last for $0 events', () => {
+    expect(calendarTitle('AHC', 'Underwater (2020)', true)).toBe(
+      'AHC: Underwater (2020) | FREE'
     );
   });
   it('leaves FREE out of paid events', () => {
-    expect(calendarTitle('The Thing (1982)', 'Zero Vision Cinema', false)).toBe(
-      'The Thing (1982) | Zero Vision Cinema'
+    expect(calendarTitle('ZVC', 'The Thing (1982)', false)).toBe(
+      'ZVC: The Thing (1982)'
     );
   });
 });
