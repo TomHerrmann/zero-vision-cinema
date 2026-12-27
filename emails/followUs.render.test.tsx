@@ -42,12 +42,14 @@ describe('Follow Us block', () => {
   it.each(cases)('appears in the %s email with tagged links', async (kind, el) => {
     const html = await render(el);
     expect(html).toContain('Follow Us');
+    expect(html).toContain('Subscribe to Our Calendar');
     for (const host of [
       'youtube.com/@zerovisioncinema',
       'instagram.com/zerovisioncinema',
       'tiktok.com/@zerovisioncinema',
       'zerovisioncinema.substack.com/subscribe',
       'zerovisioncinema.com/join',
+      'zerovisioncinema.com/calendar',
     ]) {
       expect(html).toMatch(
         new RegExp(

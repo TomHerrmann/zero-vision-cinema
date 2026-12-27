@@ -242,7 +242,7 @@ const FOLLOW_CHANNELS: { name: string; url: string }[] = [
   { name: 'TikTok', url: ZVC_TIKTOK_URL },
   { name: 'Substack', url: new URL('subscribe', ZVC_SUBSTACK_URL).toString() },
   // A page, not the feed itself: mail clients strip webcal:// links.
-  { name: 'Event Calendar', url: ZVC_CALENDAR_PAGE_URL },
+  { name: 'Subscribe to Our Calendar', url: ZVC_CALENDAR_PAGE_URL },
 ];
 
 /**
