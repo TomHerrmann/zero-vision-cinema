@@ -59,6 +59,22 @@ export const EVENT_TYPE_NAMES: Record<EventType, string> = {
   brunch: 'Horror Brunch',
 };
 
+/**
+ * Short label that leads each calendar entry's title ("AHC: Underwater
+ * (2020)"). The three main series use the names people already call them;
+ * the rest keep their full name.
+ */
+export const CALENDAR_SERIES_LABELS: Record<EventType, string> = {
+  zvc: 'ZVC',
+  ahc: 'AHC',
+  bookclub: 'Book Club',
+  rww: EVENT_TYPE_NAMES.rww,
+  fri: EVENT_TYPE_NAMES.fri,
+  brew: EVENT_TYPE_NAMES.brew,
+  bingo: EVENT_TYPE_NAMES.bingo,
+  brunch: EVENT_TYPE_NAMES.brunch,
+};
+
 /** When each type usually happens, in New York time. weekday: 0 = Sunday. */
 export const DEFAULT_SCHEDULE: Record<
   EventType,

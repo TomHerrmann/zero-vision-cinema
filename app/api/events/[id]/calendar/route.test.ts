@@ -46,13 +46,13 @@ describe('GET /api/events/[id]/calendar', () => {
       docs: [{ ...screening, eventType: 'ahc', name: 'The Evil Dead', price: 0 }],
     });
     const ics = await (await call('10')).text();
-    expect(ics).toContain('SUMMARY:The Evil Dead (1981) | FREE | Astoria Horror Club');
+    expect(ics).toContain('SUMMARY:AHC: The Evil Dead (1981) | FREE');
   });
 
   it('titles a paid event with its series and no FREE', async () => {
     h.find.mockResolvedValue({ docs: [{ ...screening, price: 15 }] });
     const ics = await (await call('10')).text();
-    expect(ics).toContain('SUMMARY:The Evil Dead (1981) | Zero Vision Cinema');
+    expect(ics).toContain('SUMMARY:ZVC: The Evil Dead (1981)');
   });
 
   it('redirects to Google Calendar with ?format=google', async () => {

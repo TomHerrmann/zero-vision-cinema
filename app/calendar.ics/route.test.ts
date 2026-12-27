@@ -66,12 +66,12 @@ describe('GET /calendar.ics', () => {
     expect(await res.text()).toContain('X-WR-CALNAME:Zero Vision Cinema Events');
   });
 
-  it('titles events "Title (Year) | FREE | Series", FREE only at $0', async () => {
+  it('titles events "Series: Title (Year) | FREE", FREE only at $0', async () => {
     expect(await summaries()).toEqual([
-      'The Thing (1982) | FREE | Astoria Horror Club',
-      'Alien (1979) | Zero Vision Cinema',
-      'Bingo Night | FREE | Bingo',
-      'Halloween Party | FREE | Halloweek',
+      'AHC: The Thing (1982) | FREE',
+      'ZVC: Alien (1979)',
+      'Bingo: Bingo Night | FREE',
+      'Halloweek: Halloween Party | FREE',
     ]);
   });
 });

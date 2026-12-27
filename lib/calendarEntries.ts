@@ -13,7 +13,7 @@ import {
   withYear,
   type CalendarEvent,
 } from '@/utils/eventCalendar';
-import { EVENT_TYPE_NAMES, eventTitle, isPaidEventType } from '@/utils/eventTypes';
+import { CALENDAR_SERIES_LABELS, eventTitle, isPaidEventType } from '@/utils/eventTypes';
 import { richTextToPlain } from '@/utils/richText';
 
 const HALLOWEEK_PAGE_URL = `${ZVC_SITE_URL}/halloweek2026`;
@@ -21,7 +21,7 @@ const HALLOWEEK_PAGE_URL = `${ZVC_SITE_URL}/halloweek2026`;
 /**
  * A Payload event as a calendar entry, for both the single-event "Add to
  * calendar" file and the subscribable all-events feed, so the two always
- * match. Title is "Title (Year) | FREE | Series" (FREE only at $0); the year
+ * match. Title is "Series: Title (Year) | FREE" (FREE only at $0); the year
  * comes from OMDB when the name doesn't already carry one.
  */
 export async function payloadCalendarEvent(event: Event): Promise<CalendarEvent> {
@@ -45,7 +45,7 @@ export async function payloadCalendarEvent(event: Event): Promise<CalendarEvent>
 
   return {
     id: event.id,
-    title: calendarTitle(title, EVENT_TYPE_NAMES[event.eventType], free),
+    title: calendarTitle(CALENDAR_SERIES_LABELS[event.eventType], title, free),
     start: new Date(event.datetime),
     end: eventCalendarEnd(event.datetime, parseRuntimeMinutes(movie?.runtime)),
     location: location
@@ -62,7 +62,7 @@ export function halloweekCalendarEvent(slot: HalloweekSlot): CalendarEvent {
   const start = new Date(slot.datetime);
   return {
     id: `halloweek2026-${slot.id}`,
-    title: calendarTitle(slot.title, 'Halloweek', true),
+    title: calendarTitle('Halloweek', slot.title, true),
     start,
     end: new Date(start.getTime() + HALLOWEEK_DURATION_MINUTES * 60 * 1000),
     location: venue ? `${venue.name}, ${venue.address}` : slot.venueName,

@@ -133,16 +133,17 @@ export function buildIcsFeed(
 }
 
 /**
- * Calendar entry title: "Title (Year) | Series", with FREE before the series
- * when the event costs nothing — "The Thing (1982) | FREE | Astoria Horror
- * Club". Title first so it survives a narrow month view.
+ * Calendar entry title: "Series: Title (Year)", with FREE after it when the
+ * event costs nothing — "AHC: The Thing (1982) | FREE". The short series
+ * label leads so subscribers can tell AHC, ZVC and Book Club nights apart at
+ * a glance in a month view.
  */
 export function calendarTitle(
+  seriesLabel: string,
   title: string,
-  seriesName: string,
   free: boolean
 ): string {
-  return [title, free && 'FREE', seriesName].filter(Boolean).join(' | ');
+  return [`${seriesLabel}: ${title}`, free && 'FREE'].filter(Boolean).join(' | ');
 }
 
 /** "The Thing" + "1982" → "The Thing (1982)", unless the name already has a year. */
